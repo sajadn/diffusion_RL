@@ -25,7 +25,7 @@ case "$task" in
   math) recipe="just_grpo-math-llada8b-canvas256-${size}-vllm-${stage}" ;;
   code) recipe="just_grpo-acecode-llada8b-${size}-vllm-humaneval-${stage}" ;;
   gsm8k)
-    [[ "$stage" == long && ( "$variant" == diffaux02 || "$variant" == diffaux03 ) ]]
+    [[ "$stage" == long ]]
     recipe="just_grpo-gsm8k-llada8b-canvas256-${size}-vllm-${stage}"
     ;;
   *) exit 2 ;;

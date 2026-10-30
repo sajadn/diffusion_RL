@@ -2,6 +2,7 @@
 defaults: just_grpo-gsm8k-llada8b-canvas256-16n8g-megatron-inference-long.yaml
 
 grpo:
+  max_num_steps: 300
   seq_logprob_error_threshold: null
 
 loss_fn:

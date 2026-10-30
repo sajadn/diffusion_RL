@@ -51,7 +51,7 @@ def test_vllm_recipes_keep_greedy_validation_in_custom_adapter(
         assert generation.vllm_kwargs.max_num_batched_tokens >= (
             generation.vllm_kwargs.max_num_seqs * generation.vllm_cfg.max_model_len
         )
-    if dataset in ("math", "acecode") and not smoke:
+    if not smoke:
         assert config.grpo.max_num_steps == 300
     assert config.loss_fn.force_on_policy_ratio
     assert config.grpo.seq_logprob_error_threshold is None
