@@ -1,0 +1,6 @@
+# Diffusion auxiliary-loss coefficient ablation; greedy validation/NFE modes inherited.
+defaults: just_grpo-acecode-llada8b-16n8g-vllm-humaneval-long-diffaux.yaml
+
+policy:
+  diffusion_aux_loss:
+    weight: 0.5

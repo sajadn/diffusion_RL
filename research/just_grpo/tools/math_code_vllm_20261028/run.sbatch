@@ -9,7 +9,7 @@ set -euo pipefail
 source /lustre/fsw/portfolios/coreai/users/snorouzi/RL-Rebase/RL-research/research/just_grpo/tools/math_code_vllm_20261028/env.sh
 stage=${1:?smoke or long}
 task=${2:?math, code, or gsm8k}
-variant=${3:?plain, diffaux, diffaux02, or diffaux03}
+variant=${3:?plain, diffaux, diffaux02, diffaux03, or diffaux05}
 leg=${4:-0}
 run_tag=${5:-}
 if [[ -n "$run_tag" ]]; then
@@ -33,8 +33,13 @@ esac
 case "$variant" in
   plain) ;;
   diffaux) recipe+=-diffaux ;;
-  diffaux02|diffaux03)
+  diffaux02)
     [[ "$task" == gsm8k ]]
+    recipe+="-$variant"
+    ;;
+  diffaux03|diffaux05)
+    [[ "$stage" == long ]]
+    [[ "$variant" != diffaux05 || "$task" != gsm8k ]]
     recipe+="-$variant"
     ;;
   *) exit 2 ;;
