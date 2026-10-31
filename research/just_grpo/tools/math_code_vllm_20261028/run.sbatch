@@ -12,6 +12,12 @@ task=${2:?math, math7500, code, or gsm8k}
 variant=${3:?plain, diffaux, diffaux02, diffaux03, or diffaux05}
 leg=${4:-0}
 run_tag=${5:-}
+# Optional extended target for checkpoint continuations.
+max_steps=${6:-300}
+[[ "$max_steps" =~ ^[1-9][0-9]*$ ]]
+if [[ "$max_steps" != 300 ]]; then
+  [[ "$stage" == long && "$leg" != 0 ]]
+fi
 if [[ -n "$run_tag" ]]; then
   [[ "$run_tag" =~ ^[A-Za-z0-9_-]+$ ]]
 fi
@@ -58,6 +64,11 @@ fi
 mkdir -p "$OUTPUT_DIR"
 export LOG_DIR="$OUTPUT_DIR" CHECKPOINT_ROOT="$OUTPUT_DIR/checkpoints"
 export CONFIG="$REPO_DIR/research/just_grpo/configs/recipes/$recipe.yaml"
+if [[ "$max_steps" != 300 ]]; then
+  # Retain the checkpoint scheduler when extending the training horizon.
+  printf 'defaults: %s\n\ngrpo:\n  max_num_steps: %s\npolicy:\n  megatron_cfg:\n    scheduler:\n      use_checkpoint_opt_param_scheduler: true\n' "$CONFIG" "$max_steps" > "$OUTPUT_DIR/continuation-config-${SLURM_JOB_ID}.yaml"
+  export CONFIG="$OUTPUT_DIR/continuation-config-${SLURM_JOB_ID}.yaml"
+fi
 if [[ "$stage" == smoke ]]; then
   printf 'defaults: %s\n\njust_grpo:\n  max_generation_kl: 0.001\n' "$CONFIG" > "$OUTPUT_DIR/smoke-config.yaml"
   export CONFIG="$OUTPUT_DIR/smoke-config.yaml"
@@ -76,8 +87,8 @@ if step < 1:
 print(step)
 CHECKPOINT
   )
-  if (( step >= 300 )); then
-    echo "All 300 updates are complete."
+  if (( step >= max_steps )); then
+    echo "All $max_steps updates are complete."
     exit 0
   fi
   test -s "$OUTPUT_DIR/wandb_url.txt"
