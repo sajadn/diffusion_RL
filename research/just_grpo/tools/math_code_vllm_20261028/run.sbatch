@@ -8,7 +8,7 @@
 set -euo pipefail
 source /lustre/fsw/portfolios/coreai/users/snorouzi/RL-Rebase/RL-research/research/just_grpo/tools/math_code_vllm_20261028/env.sh
 stage=${1:?smoke or long}
-task=${2:?math, code, or gsm8k}
+task=${2:?math, math7500, code, or gsm8k}
 variant=${3:?plain, diffaux, diffaux02, diffaux03, or diffaux05}
 leg=${4:-0}
 run_tag=${5:-}
@@ -23,6 +23,13 @@ esac
 [[ "$SLURM_NNODES" == "$nodes" ]]
 case "$task" in
   math) recipe="just_grpo-math-llada8b-canvas256-${size}-vllm-${stage}" ;;
+  math7500)
+    [[ "$stage" == long ]]
+    [[ "$variant" == plain || "$variant" == diffaux ]]
+    export LLADA_MATH7500_DATA_DIR="${LLADA_MATH7500_DATA_DIR:-/lustre/fsw/portfolios/coreai/users/snorouzi/datasets/llada_math7500_20261030}"
+    test -s "$LLADA_MATH7500_DATA_DIR/manifest.json"
+    recipe="just_grpo-math7500-llada8b-canvas256-${size}-vllm-${stage}"
+    ;;
   code) recipe="just_grpo-acecode-llada8b-${size}-vllm-humaneval-${stage}" ;;
   gsm8k)
     [[ "$stage" == long ]]
@@ -88,6 +95,9 @@ else
   label=math12k_math500
 fi
 export WANDB_RUN_NAME="llada_${label}_${variant}_vllm_greedy_20261028${run_tag:+_$run_tag}"
+if [[ "$task" == math7500 ]]; then
+  export WANDB_RUN_NAME="llada_math7500train_h4math500eval_${variant}_vllm_greedy_20261030${run_tag:+_$run_tag}"
+fi
 port_base=$((18000 + SLURM_JOB_ID % 1000 * 20))
 export PORT=$port_base RAY_CLIENT_SERVER_PORT=$((port_base+1)) DASHBOARD_PORT=$((port_base+2))
 export NODE_MANAGER_PORT=$((port_base+3)) OBJECT_MANAGER_PORT=$((port_base+5))

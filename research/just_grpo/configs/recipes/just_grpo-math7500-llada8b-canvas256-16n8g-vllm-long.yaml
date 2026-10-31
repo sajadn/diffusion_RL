@@ -1,0 +1,25 @@
+# All 7500 ankner/math-500 training rows: no problem-length filter.
+# Validation is the standard H4/PRM800K MATH-500, not ankner's test split.
+defaults: just_grpo-math-llada8b-canvas256-16n8g-vllm-long.yaml
+
+policy:
+  # All 7500 prompts fit (observed maximum: 1845 tokens).
+  max_total_sequence_length: 2304
+  generation:
+    vllm_cfg:
+      # The reference worker reserves an additional 256-token canvas.
+      max_model_len: 2560
+    vllm_kwargs:
+      max_num_batched_tokens: 10240
+
+data:
+  max_input_seq_length: 2048
+  train:
+    data_path: ${oc.env:LLADA_MATH7500_DATA_DIR}/train.jsonl
+  validation:
+    data_path: ${oc.env:LLADA_MATH7500_DATA_DIR}/test.jsonl
+
+logger:
+  log_dir: ${oc.env:LOG_DIR,logs/llada_math7500train_h4math500eval_plain_vllm_greedy_20261030}
+  wandb:
+    name: ${oc.env:WANDB_RUN_NAME,llada_math7500train_h4math500eval_plain_vllm_greedy_20261030}
