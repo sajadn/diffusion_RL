@@ -1,0 +1,9 @@
+# All-samples auxiliary-loss ablation; other settings match the coefficient baseline.
+defaults: just_grpo-acecode-llada8b-16n8g-vllm-humaneval-long-diffaux03.yaml
+
+grpo:
+  max_num_steps: 500
+
+policy:
+  diffusion_aux_loss:
+    positive_samples: all

@@ -137,7 +137,9 @@ def test_causal_targets_cover_positive_responses_through_the_stop_token():
 
 def test_causal_ce_scores_shifted_targets():
     data = rollout_batch()
-    targets, _ = build_positive_ar_targets(data, config(type="ar"), stop_token_ids=[STOP])
+    targets, _ = build_positive_ar_targets(
+        data, config(type="ar"), stop_token_ids=[STOP]
+    )
     data["token_mask"] = targets
     logprobs = torch.full((3, targets.shape[1] - 1), -2.0)
     loss, metrics = PositiveARLoss(config(type="ar", weight=0.1))(
@@ -145,3 +147,33 @@ def test_causal_ce_scores_shifted_targets():
     )
     torch.testing.assert_close(loss, torch.tensor(0.1 * 3 * 2.0))
     assert metrics["ar_aux_tokens"] == 3
+
+
+@pytest.mark.parametrize("score", [-1.0, 0.0, 1.0, None])
+def test_all_samples_scores_every_included_response_through_stop(score):
+    data = rollout_batch()
+    if score is None:
+        del data["advantages"]
+    else:
+        data["advantages"].fill_(score)
+    cfg = config(
+        positive_samples="all", mask_probability_min=1.0, mask_probability_max=1.0
+    )
+    level, count = build(cfg, data=data)
+    assert level["diffusion_positive_samples"].tolist() == [True, True, False]
+    assert level["token_mask"][0].nonzero().flatten().tolist() == [0, 1, 2]
+    assert level["token_mask"][1].nonzero().flatten().tolist() == list(range(7))
+    assert not level["token_mask"][2].any()
+    assert int(count) == 10
+    logprobs = torch.full(level["token_mask"].shape, -2.0, requires_grad=True)
+    loss, _ = PositiveDiffusionLoss(cfg)(
+        level,
+        torch.tensor(2.0),
+        count,
+        next_token_logprobs=logprobs,
+        shift_labels=False,
+    )
+    torch.testing.assert_close(loss, torch.tensor(0.2))
+    loss.backward()
+    assert (logprobs.grad[level["token_mask"].bool()] < 0).all()
+    assert not logprobs.grad[~level["token_mask"].bool()].any()

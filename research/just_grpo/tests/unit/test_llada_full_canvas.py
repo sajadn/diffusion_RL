@@ -320,3 +320,41 @@ def test_on_policy_ratio_preserves_canvas_gradients_and_kl(
     assert outcomes[0][1].abs().sum() > 0
     assert outcomes[0][2] > 0
     assert outcomes[1][2] == pytest.approx(outcomes[0][2])
+
+
+@pytest.mark.parametrize("advantage", [-1.0, 0.0])
+def test_all_samples_auxiliary_trains_negative_and_zero_advantage_canvas(advantage):
+    data = batch()
+    data["advantages"][1].fill_(advantage)
+    cfg = PositiveDiffusionConfig(
+        mask_token_id=99,
+        block_size=4,
+        positive_samples="all",
+        mask_probability_min=1.0,
+        mask_probability_max=1.0,
+    )
+    level, count = build_positive_diffusion_level(
+        data,
+        cfg,
+        pad_token_id=0,
+        padded_width=8,
+        stop_token_ids=[],
+        generator=torch.Generator().manual_seed(42),
+        layout=FullCanvasLayout(data, canvas_length=4),
+    )
+    assert int(count) == 8
+    assert level["token_mask"][0].nonzero().flatten().tolist() == [2, 3, 4, 5]
+    assert level["token_mask"][1].nonzero().flatten().tolist() == [3, 4, 5, 6]
+    assert not level["masked_indices"][0, :2].any()
+    assert not level["masked_indices"][1, :3].any()
+    probs = torch.full(level["token_mask"].shape, -2.0, requires_grad=True)
+    loss, _ = PositiveDiffusionLoss(cfg)(
+        level,
+        data["sample_mask"].sum(),
+        count,
+        next_token_logprobs=probs,
+        shift_labels=False,
+    )
+    loss.backward()
+    assert (probs.grad[1, 3:7] < 0).all()
+    assert not probs.grad[1, :3].any()

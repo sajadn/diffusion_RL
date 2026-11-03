@@ -32,6 +32,24 @@ Each selected response token appears in exactly one level's loss mask. Gradients
 
 Supported training layouts are dense BF16 TP/DP with PP=CP=EP=1, unpacked fixed-width sequences, and synchronous gradient/parameter collectives. Sequence parallelism, PEFT, quantization, and dynamic batching are not supported by this research driver. Megatron generation shares live training weights; vLLM uses native weight synchronization.
 
+## Auxiliary diffusion loss sample selection
+
+`policy.diffusion_aux_loss.positive_samples` defaults to `advantage`: only
+positive-advantage completions receive the auxiliary loss. `reward` selects
+positive-reward completions. `all` includes every completion allowed by
+`sample_mask`, including zero- and negative-advantage completions. Prompt,
+padding, and tokens after the first stop token remain excluded from the loss.
+All modes retain the same denominator (all valid response tokens), so selecting
+more completions increases the effective auxiliary contribution at a fixed weight.
+The existing `diffusion_aux_positive_samples` metric counts selected samples
+and therefore counts all included samples in `all` mode.
+
+The coding recipes ending in `-diffaux-allsamples.yaml` and
+`-diffaux03-allsamples.yaml` use weights 0.1 and 0.3 and target 500 updates.
+Launch them with `tools/math_code_vllm_20261028/run.sbatch` and arguments
+`long code diffaux_all 0 <fresh-run-tag> 500`, or replace `diffaux_all` with
+`diffaux03_all`. Continuations use the same tag and a nonzero leg.
+
 ## Generation
 
 Shared generation code lives in `../block_diffusion/block_diffusion/generation/`. `megatron_generation.py` implements the existing `GenerationInterface` and the research denoising loop. Synchronous requests delegate to upstream `Policy.generate()`. Async requests await native Ray worker calls on TP=1 DP replicas, distributing inference microbatches across replicas and yielding rows with their original indices. This also handles single-row requests when DP exceeds the batch size. `MegatronDiffusionPolicyWorkerImpl` runs upstream `model_forward()` on its already-loaded model. Native `MegatronWeightSynchronizer` handles the colocated lifecycle, and `prepare_for_lp_inference()` restores model parameters, enters eval mode, and releases training buffers. Generation sees optimizer updates directly; there is no second model, checkpoint export, subprocess, or custom attention implementation.

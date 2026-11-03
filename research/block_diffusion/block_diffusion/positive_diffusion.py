@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Auxiliary denoising or causal loss on positive GRPO completions."""
+"""Auxiliary denoising or causal loss on selected GRPO completions."""
 
 from typing import Any, Literal, Self
 
@@ -25,12 +25,13 @@ from nemo_rl.distributed.batched_data_dict import BatchedDataDict
 
 
 class PositiveDiffusionConfig(BaseModel, extra="forbid"):
-    """Settings for the optional positive-completion auxiliary objective."""
+    """Settings for the optional completion auxiliary objective."""
 
     # diffusion: an extra uniformly masked level; ar: causal CE on the clean half.
     type: Literal["diffusion", "ar"] = "diffusion"
     weight: float = Field(default=0.1, ge=0, allow_inf_nan=False)
-    positive_samples: Literal["advantage", "reward"] = "advantage"
+    # "all" includes every sample allowed by sample_mask, regardless of outcome.
+    positive_samples: Literal["advantage", "reward", "all"] = "advantage"
     mask_token_id: int = Field(ge=0)
     block_size: int = Field(gt=0)
     mask_probability_min: float = Field(default=0.05, gt=0, le=1)
@@ -49,7 +50,9 @@ class PositiveDiffusionConfig(BaseModel, extra="forbid"):
 def positive_samples(
     data: BatchedDataDict[Any], config: PositiveDiffusionConfig, valid: torch.Tensor
 ) -> torch.Tensor:
-    """Select included rows whose advantage or reward is positive."""
+    """Select positive rows, or all included rows for the all-samples ablation."""
+    if config.positive_samples == "all":
+        return data["sample_mask"] > 0
     key = "advantages" if config.positive_samples == "advantage" else "rewards"
     if key not in data:
         raise ValueError(f"Positive diffusion selection requires {key} in the batch")
@@ -157,10 +160,11 @@ def build_positive_diffusion_level(
 class PositiveDiffusionLoss:
     """Inverse-probability weighted masked CE, normalized with the policy loss.
 
-    L_aux = weight * sum_positive sum_masked -log p(x_i | noisy) / p_mask / N.
+    L_aux = weight * sum_selected sum_masked -log p(x_i | noisy) / p_mask / N.
     N counts all valid response tokens, including negative completions.
     This keeps the coefficient independent of masking probability and streaming
-    chunk boundaries; fewer positive completions reduce the auxiliary strength.
+    chunk boundaries; fewer selected completions reduce the auxiliary strength.
+    The "all" selection includes negative and zero-advantage completions too.
     """
 
     loss_type = LossType.TOKEN_LEVEL
