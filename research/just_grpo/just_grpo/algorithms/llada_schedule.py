@@ -25,6 +25,12 @@ from nemo_rl.data.interfaces import LLMMessageLogType
 from nemo_rl.distributed.batched_data_dict import BatchedDataDict
 
 
+# Original LLaDA vocabulary: <|endoftext|> and <|eot_id|>. These end loss
+# targets independently of generation.stop_token_ids, which must stay empty
+# to preserve the full bidirectional generation canvas.
+LLADA_END_TOKEN_IDS = (126081, 126348)
+
+
 class LLaDAJustGRPOSchedule(DenoisingSchedule):
     """One scored position per row; every future canvas position stays masked."""
 
@@ -52,7 +58,12 @@ def prepare_llada_training_data(
     *,
     canvas_length: int,
 ) -> None:
-    """Exclude appended environment feedback from bidirectional model inputs."""
+    """Keep the full canvas, exclude feedback, and score only through the first EOS.
+
+    The shared token mask controls both GRPO and diffusion targets and their
+    normalization. EOS remains a target; later canvas positions are retained
+    for model geometry but do not contribute to either objective.
+    """
     if len(message_logs) != data.size:
         raise ValueError("LLaDA message logs must align with training rows")
     ends = []
@@ -72,6 +83,10 @@ def prepare_llada_training_data(
         mask = data["token_mask"][row]
         if mask[:start].any() or mask[end:].any():
             raise ValueError("LLaDA loss mask extends outside the generated message")
+        response = data["input_ids"][row, start:end]
+        is_end = torch.isin(response, response.new_tensor(LLADA_END_TOKEN_IDS))
+        after_end = (is_end.long().cumsum(0) - is_end.long()) > 0
+        mask[start:end].masked_fill_(after_end, 0)
         ends.append(end)
     data["input_lengths"] = torch.tensor(
         ends, dtype=data["input_lengths"].dtype, device=data["input_lengths"].device
