@@ -1,0 +1,6 @@
+# All-samples coding ablation; only the auxiliary coefficient differs.
+defaults: just_grpo-acecode-llada8b-16n8g-vllm-humaneval-long-diffaux-allsamples.yaml
+
+policy:
+  diffusion_aux_loss:
+    weight: 0.2
