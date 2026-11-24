@@ -9,7 +9,7 @@ set -euo pipefail
 source /lustre/fsw/portfolios/coreai/users/snorouzi/RL-Rebase/RL-research/research/just_grpo/tools/math_code_vllm_20261028/env.sh
 stage=${1:?smoke or long}
 task=${2:?math, math7500, code, or gsm8k}
-variant=${3:?plain, diffaux, diffaux02, diffaux03, diffaux05, diffaux_all, diffaux015_all, diffaux02_all, or diffaux03_all}
+variant=${3:?plain, diffaux, diffaux015, diffaux02, diffaux03, diffaux05, diffaux_all, diffaux015_all, diffaux02_all, or diffaux03_all}
 leg=${4:-0}
 run_tag=${5:-}
 # Optional target override for fresh runs and checkpoint continuations.
@@ -50,8 +50,12 @@ case "$variant" in
     [[ "$stage" == long && "$task" == code ]]
     recipe+="-${variant%_all}-allsamples"
     ;;
+  diffaux015)
+    [[ "$stage" == long && "$task" == code ]]
+    recipe+="-$variant"
+    ;;
   diffaux02)
-    [[ "$task" == gsm8k ]]
+    [[ "$task" == gsm8k || ( "$task" == code && "$stage" == long ) ]]
     recipe+="-$variant"
     ;;
   diffaux03|diffaux05)

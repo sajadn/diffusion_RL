@@ -1,0 +1,9 @@
+# Positive-advantage coding ablation; greedy validation/NFE modes inherited.
+defaults: just_grpo-acecode-llada8b-16n8g-vllm-humaneval-long-diffaux.yaml
+
+grpo:
+  max_num_steps: 500
+
+policy:
+  diffusion_aux_loss:
+    weight: 0.15
