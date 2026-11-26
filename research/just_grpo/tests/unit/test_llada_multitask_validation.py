@@ -3,13 +3,17 @@
 import json
 import sys
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 from torchdata.stateful_dataloader import StatefulDataLoader
 
+from just_grpo.config import validate_config
 from just_grpo.generation.llada_generation import validate_llada
+from nemo_rl.utils.checkpoint import CheckpointManager
+from nemo_rl.utils.config import load_config, register_omegaconf_resolvers
 
 
 class Tasks:
@@ -129,3 +133,30 @@ def test_benchmarks_have_independent_budgets_and_curves(
         assert ids == ([5, 6, 7] if task == "humaneval" else [0, 1, 2, 3])
     assert adapter.mode is None
     assert loader.state_dict() == before
+
+
+@pytest.mark.parametrize("auxiliary", [False, True])
+@pytest.mark.parametrize("smoke", [False, True])
+def test_coding_recipes_retain_each_benchmark(monkeypatch, auxiliary, smoke):
+    for name in ("LLADA_CODE_DATA_DIR", "JUSTGRPO_REFERENCE_DIR", "POLICY_PYTHON"):
+        monkeypatch.setenv(name, "/test")
+    register_omegaconf_resolvers()
+    topology = "2n8g" if smoke else "16n8g"
+    duration = "smoke" if smoke else "long"
+    suffix = "-diffaux" if auxiliary else ""
+    recipe = (
+        Path(__file__).resolve().parents[2]
+        / "configs/recipes"
+        / (
+            f"just_grpo-acecode-llada8b-{topology}-vllm-humaneval-{duration}{suffix}.yaml"
+        )
+    )
+    config = load_config(recipe)
+    validate_config(config)
+    manager = CheckpointManager(config.checkpointing)
+    assert set(manager.metric_names) == {
+        "val:accuracy",
+        "val:humaneval/accuracy",
+        "val:mbpp/accuracy",
+    }
+    manager.shutdown()

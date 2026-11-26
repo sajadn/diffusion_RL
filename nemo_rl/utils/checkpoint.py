@@ -157,6 +157,9 @@ class CheckpointingConfig(TypedDict):
     metric_name (str | None): Name of the metric to use for determining best checkpoints.
         Must be of the form "val:<metric_name>" or "train:<metric_name>" to indicate whether
         the metric should be taken from the validation or training metrics.
+    additional_metric_names (list[str] | None): Additional metrics ranked independently
+        for top-k retention. The union of all top-k sets is kept. GRPO records these
+        metrics alongside metric_name; metric_name still selects the best checkpoint.
     higher_is_better (bool): Whether higher values of the metric indicate better performance.
     keep_top_k (Optional[int]): Number of best checkpoints to keep. If None, all checkpoints are kept.
     ft_keep_latest_k (Optional[int]): Number of most recent checkpoints to keep for crash recovery.
@@ -177,6 +180,7 @@ class CheckpointingConfig(TypedDict):
     enabled: bool
     checkpoint_dir: PathLike
     metric_name: str | None
+    additional_metric_names: NotRequired[list[str] | None]
     higher_is_better: bool
     save_period: int
     keep_top_k: NotRequired[int | None]
@@ -247,6 +251,12 @@ class CheckpointManager:
 
         self.checkpoint_dir = Path(config["checkpoint_dir"])
         self.metric_name: str | None = config["metric_name"]
+        self.metric_names: tuple[str, ...] = tuple(
+            dict.fromkeys(
+                ([self.metric_name] if self.metric_name is not None else [])
+                + (config.get("additional_metric_names") or [])
+            )
+        )
         self.higher_is_better = config["higher_is_better"]
         self.keep_top_k = config["keep_top_k"]
         self.save_period: int = config["save_period"]
@@ -523,7 +533,9 @@ class CheckpointManager:
 
         keep_top_k: limits periodic checkpoint retention to the top-k best.
         The "best" are determined by:
-        - If a metric is provided: the metric value and the higher_is_better setting.
+        - If metrics are provided: keep top-k independently for metric_name and
+          each additional_metric_names entry, then retain their union. Rankings
+          use the metric value and the shared higher_is_better setting.
           When multiple checkpoints share the same metric value, more recent
           checkpoints (higher step numbers) are preferred.
         - If no metric is provided: recency. The most recent k are kept.
@@ -553,23 +565,39 @@ class CheckpointManager:
         ]
 
         if self.keep_top_k is not None:
-            # keep_top_k limits which periodic checkpoints survive
-            if self.metric_name is None:
-                periodic_history.sort(key=lambda x: x[0], reverse=True)
-            else:
-                # sort by metric value first, then by step number (for equal metrics, prefer more recent)
+            if not self.metric_names:
+                periodic_history.sort(
+                    key=lambda checkpoint: checkpoint[0], reverse=True
+                )
+                protected_steps.update(
+                    step for step, _, _ in periodic_history[: self.keep_top_k]
+                )
+            for metric_name in self.metric_names:
+                # Legacy checkpoints may predate the additional metric. They must
+                # not fill a new metric's top-k with unmeasured scores.
+                candidates = [
+                    checkpoint
+                    for checkpoint in periodic_history
+                    if metric_name == self.metric_name or metric_name in checkpoint[2]
+                ]
                 if self.higher_is_better:
-                    # For higher_is_better=True: higher metric values first, then higher step numbers
-                    periodic_history.sort(
-                        key=lambda x: (x[2].get(self.metric_name, -float("inf")), x[0]),
+                    candidates.sort(
+                        key=lambda checkpoint: (
+                            checkpoint[2].get(metric_name, -float("inf")),
+                            checkpoint[0],
+                        ),
                         reverse=True,
                     )
                 else:
-                    # For higher_is_better=False: lower metric values first, then higher step numbers for equal values
-                    periodic_history.sort(
-                        key=lambda x: (x[2].get(self.metric_name, float("inf")), -x[0]),
+                    candidates.sort(
+                        key=lambda checkpoint: (
+                            checkpoint[2].get(metric_name, float("inf")),
+                            -checkpoint[0],
+                        ),
                     )
-            protected_steps.update(s for s, _, _ in periodic_history[: self.keep_top_k])
+                protected_steps.update(
+                    step for step, _, _ in candidates[: self.keep_top_k]
+                )
         else:
             # Without keep_top_k, all periodic checkpoints are retained
             protected_steps.update(s for s, _, _ in periodic_history)
@@ -583,6 +611,33 @@ class CheckpointManager:
             if step not in protected_steps:
                 print(f"Removing checkpoint {path} (step {step})")
                 shutil.rmtree(path)
+
+    def record_metrics(
+        self,
+        training_info: dict[str, Any],
+        *,
+        train_metrics: Mapping[str, Any],
+        val_metrics: Optional[Mapping[str, Any]],
+    ) -> None:
+        """Record every retention metric from this step, clearing stale values."""
+        for full_metric_name in self.metric_names:
+            training_info.pop(full_metric_name, None)
+            prefix, separator, metric_name = full_metric_name.partition(":")
+            if not separator or prefix not in ("train", "val"):
+                raise ValueError(
+                    f"metric_name={full_metric_name} must start with 'val:' or 'train:'"
+                )
+            metrics_source = train_metrics if prefix == "train" else val_metrics
+            if not metrics_source:
+                warnings.warn(
+                    f"You asked to save checkpoints based on {metric_name} but no {prefix} metrics were collected. "
+                    "This checkpoint will not be ranked for that metric.",
+                    stacklevel=2,
+                )
+            elif metric_name not in metrics_source:
+                raise ValueError(f"Metric {metric_name} not found in {prefix} metrics")
+            else:
+                training_info[full_metric_name] = metrics_source[metric_name]
 
     def get_best_checkpoint_path(self) -> Optional[str]:
         """Get the path to the best checkpoint based on the metric.

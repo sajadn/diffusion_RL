@@ -71,6 +71,10 @@ env:
     timeout_seconds: 600
 
 checkpointing:
+  # Keep top-k independently for both benchmarks, sharing overlapping checkpoints.
+  additional_metric_names:
+    - val:humaneval/accuracy
+    - val:mbpp/accuracy
   save_period: 10
   ft_save_period: 1
 

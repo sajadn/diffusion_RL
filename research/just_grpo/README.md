@@ -269,7 +269,16 @@ Each benchmark gets `fixed1_t0`, `threshold09_t0`, `threshold08_t0`, and
 Local decode statistics and PNGs are stored in `humaneval/` and `mbpp/` under
 the run output. Scalar metrics have benchmark prefixes, for example
 `humaneval/accuracy` and `mbpp/accuracy`; the first configured benchmark
-(HumanEval) remains the unprefixed primary checkpoint-selection metric.
+(HumanEval) remains the unprefixed primary metric used by best-checkpoint lookups.
+The coding recipes set `checkpointing.additional_metric_names` to
+`val:humaneval/accuracy` and `val:mbpp/accuracy`. `keep_top_k: 3` therefore
+retains the top 3 checkpoints independently for each benchmark, using each
+benchmark's primary validation mode (the first mode, `fixed1_t0`). Overlapping
+selections share one checkpoint directory; fault-tolerance/latest retention
+remains additive. Every selection metric is stored in `training_info.json`,
+so the independent rankings survive resume. Older checkpoints without a newly
+added benchmark metric cannot rank for that benchmark; their primary metric
+continues to work. Single-dataset recipes retain their existing behavior.
 Selection blocks remain 32 tokens within the full bidirectional canvas.
 The auxiliary variant uses weight 0.1 and 5%–100% masking of positive completions.
 

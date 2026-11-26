@@ -1428,3 +1428,110 @@ class TestFTKeepLatestK:
 
         # top-2 by metric -> {1, 2}; ft latest-2 -> {5, 6}; union -> {1, 2, 5, 6}.
         assert self._remaining_steps(checkpoint_dir) == [1, 2, 5, 6]
+
+
+@pytest.mark.parametrize("higher_is_better", [True, False])
+def test_top_k_per_metric_survives_resume_and_shares_checkpoints(
+    checkpoint_config, higher_is_better
+):
+    checkpoint_config.update(
+        metric_name="val:accuracy",
+        additional_metric_names=["val:humaneval/accuracy", "val:mbpp/accuracy"],
+        higher_is_better=higher_is_better,
+        keep_top_k=2,
+        save_period=10,
+        ft_keep_latest_k=1,
+    )
+    manager = CheckpointManager(checkpoint_config)
+    # The best HumanEval and MBPP steps disagree; step 20 ranks for both.
+    scores = [(0.9, 0.1), (0.8, 0.9), (0.1, 0.8), (0.2, 0.2)]
+    for step, (humaneval, mbpp) in zip((10, 20, 30, 40), scores):
+        if not higher_is_better:
+            humaneval, mbpp = 1 - humaneval, 1 - mbpp
+        training_info = {"total_steps": step}
+        manager.record_metrics(
+            training_info,
+            train_metrics={},
+            val_metrics={
+                "accuracy": humaneval,
+                "humaneval/accuracy": humaneval,
+                "mbpp/accuracy": mbpp,
+            },
+        )
+        checkpoint = manager.init_tmp_checkpoint(step, training_info)
+        manager.finalize_checkpoint(checkpoint)
+        if step == 20:
+            manager.shutdown()
+            manager = CheckpointManager(checkpoint_config)
+    # Fault-tolerance step 41 has no new validation. Stale step-40 scores must go.
+    with pytest.warns(UserWarning, match="no val metrics"):
+        manager.record_metrics(training_info, train_metrics={}, val_metrics=None)
+    checkpoint = manager.init_tmp_checkpoint(41, training_info)
+    manager.finalize_checkpoint(checkpoint)
+    manager.shutdown()
+    root = Path(checkpoint_config["checkpoint_dir"])
+    assert {path.name for path in root.glob("step_*")} == {
+        "step_10",
+        "step_20",
+        "step_30",
+        "step_41",
+    }
+    assert Path(manager.get_best_checkpoint_path()).name == "step_10"
+    saved = json.loads((root / "step_20/training_info.json").read_text())
+    assert saved["val:mbpp/accuracy"] == pytest.approx(0.9 if higher_is_better else 0.1)
+    latest = json.loads((root / "step_41/training_info.json").read_text())
+    assert not any(key.startswith("val:") for key in latest)
+
+
+def test_additional_metric_top_k_ignores_legacy_missing_values(checkpoint_config):
+    checkpoint_config.update(
+        metric_name="val:accuracy",
+        additional_metric_names=["val:mbpp/accuracy"],
+        higher_is_better=True,
+        keep_top_k=2,
+    )
+    manager = CheckpointManager(checkpoint_config)
+    for step, info in [
+        (1, {"val:accuracy": 0.9}),
+        (2, {"val:accuracy": 0.8}),
+        (3, {"val:accuracy": 0.1, "val:mbpp/accuracy": 0.5}),
+        (4, {"val:accuracy": 0.2}),
+        (5, {"val:accuracy": 0.3}),
+    ]:
+        checkpoint = manager.init_tmp_checkpoint(step, info)
+        manager.finalize_checkpoint(checkpoint)
+    manager.remove_old_checkpoints(exclude_latest=False)
+    manager.shutdown()
+    assert {
+        path.name for path in Path(checkpoint_config["checkpoint_dir"]).glob("step_*")
+    } == {"step_1", "step_2", "step_3"}
+
+
+def test_additional_metric_ties_keep_more_recent_checkpoint(checkpoint_config):
+    checkpoint_config.update(
+        metric_name="val:accuracy",
+        additional_metric_names=["val:mbpp/accuracy"],
+        higher_is_better=True,
+        keep_top_k=1,
+    )
+    manager = CheckpointManager(checkpoint_config)
+    for step in range(1, 5):
+        checkpoint = manager.init_tmp_checkpoint(
+            step, {"val:accuracy": 1.0 if step == 1 else 0.1, "val:mbpp/accuracy": 0.5}
+        )
+        manager.finalize_checkpoint(checkpoint)
+    manager.shutdown()
+    assert {
+        path.name for path in Path(checkpoint_config["checkpoint_dir"]).glob("step_*")
+    } == {"step_1", "step_4"}
+
+
+def test_record_metrics_requires_requested_metric(checkpoint_config):
+    checkpoint_config.update(
+        metric_name="val:accuracy",
+        additional_metric_names=["val:mbpp/accuracy"],
+    )
+    manager = CheckpointManager(checkpoint_config)
+    with pytest.raises(ValueError, match="mbpp/accuracy not found"):
+        manager.record_metrics({}, train_metrics={}, val_metrics={"accuracy": 0.8})
+    manager.shutdown()

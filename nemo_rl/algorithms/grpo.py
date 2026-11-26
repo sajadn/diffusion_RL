@@ -3818,36 +3818,11 @@ def _grpo_train_impl(
                         delattr(grpo_save_state, "val_reward")
                     grpo_save_state.consumed_samples = consumed_samples
 
-                    full_metric_name = master_config.checkpointing["metric_name"]
-                    if full_metric_name is not None:
-                        assert full_metric_name.startswith(
-                            "train:"
-                        ) or full_metric_name.startswith("val:"), (
-                            f"metric_name={full_metric_name} must start with 'val:' or 'train:',\n"
-                            f'followed by the corresponding name in the "val" or "train" metrics dictionary.'
-                            f"  If you are using an old config, please updated checkpointing.metric_name to the new format, "
-                            f" e.g. 'val_reward --> 'val:reward'"
-                        )
-                        prefix, metric_name = full_metric_name.split(":", 1)
-                        metrics_source = metrics if prefix == "train" else val_metrics
-                        if not metrics_source:
-                            warnings.warn(
-                                f"You asked to save checkpoints based on {metric_name} but no {prefix} metrics were collected. "
-                                "This checkpoint will not be saved as top-k.",
-                                stacklevel=2,
-                            )
-                            if hasattr(grpo_save_state, full_metric_name):
-                                delattr(grpo_save_state, full_metric_name)
-                        elif metric_name not in metrics_source:
-                            raise ValueError(
-                                f"Metric {metric_name} not found in {prefix} metrics"
-                            )
-                        else:
-                            setattr(
-                                grpo_save_state,
-                                full_metric_name,
-                                metrics_source[metric_name],
-                            )
+                    checkpointer.record_metrics(
+                        vars(grpo_save_state),
+                        train_metrics=metrics,
+                        val_metrics=val_metrics,
+                    )
 
                     with (
                         timer.time("checkpointing"),
@@ -5747,36 +5722,11 @@ def async_grpo_train(
                         delattr(grpo_save_state, "val_reward")
                     grpo_save_state.consumed_samples = consumed_samples
 
-                    full_metric_name = master_config.checkpointing["metric_name"]
-                    if full_metric_name is not None:
-                        assert full_metric_name.startswith(
-                            "train:"
-                        ) or full_metric_name.startswith("val:"), (
-                            f"metric_name={full_metric_name} must start with 'val:' or 'train:',\n"
-                            f'followed by the corresponding name in the "val" or "train" metrics dictionary.'
-                            f"  If you are using an old config, please updated checkpointing.metric_name to the new format, "
-                            f" e.g. 'val_reward --> 'val:accuracy'"
-                        )
-                        prefix, metric_name = full_metric_name.split(":", 1)
-                        metrics_source = metrics if prefix == "train" else val_metrics
-                        if not metrics_source:
-                            warnings.warn(
-                                f"You asked to save checkpoints based on {metric_name} but no {prefix} metrics were collected. "
-                                "This checkpoint will not be saved as top-k.",
-                                stacklevel=2,
-                            )
-                            if hasattr(grpo_save_state, full_metric_name):
-                                delattr(grpo_save_state, full_metric_name)
-                        elif metric_name not in metrics_source:
-                            raise ValueError(
-                                f"Metric {metric_name} not found in {prefix} metrics"
-                            )
-                        else:
-                            setattr(
-                                grpo_save_state,
-                                full_metric_name,
-                                metrics_source[metric_name],
-                            )
+                    checkpointer.record_metrics(
+                        vars(grpo_save_state),
+                        train_metrics=metrics,
+                        val_metrics=val_metrics,
+                    )
 
                     with (
                         timer.time("checkpointing"),
