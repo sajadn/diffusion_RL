@@ -12,6 +12,7 @@ policy:
       model_path: ${policy.model_name}
 
 checkpointing:
+  keep_top_k: 5
   checkpoint_dir: ${oc.env:CHECKPOINT_DIR,results/ar-superv3-dory-step350-helpful-64k-ready-first}
 
 logger:
