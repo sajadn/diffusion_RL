@@ -34,14 +34,6 @@ Supported training layouts are dense BF16 TP/DP with PP=CP=EP=1, unpacked fixed-
 
 ## Auxiliary diffusion loss sample selection
 
-For LLaDA training, both GRPO and diffusion losses score only through the first
-`<|endoftext|>` (126081) or `<|eot_id|>` (126348) in the generated response,
-including that marker. Tokens after it are excluded from loss targets and
-valid-token normalization. The complete generation canvas is retained;
-`generation.stop_token_ids` remains empty. Diffusion views keep unscored
-post-EOS positions masked. This applies to regular JustGRPO, its auxiliary loss,
-and all diffusion-only weighting variants.
-
 `policy.diffusion_aux_loss.positive_samples` defaults to `advantage`: only
 positive-advantage completions receive the auxiliary loss. `reward` selects
 positive-reward completions. `all` includes every completion allowed by
