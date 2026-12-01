@@ -21,6 +21,7 @@ from tensorboard.summary.writer.event_file_writer import EventFileWriter
         "nan_kl",
         "one_update",
         "missing_mbpp",
+        "missing_leftmost",
         "bad_nfe",
     ],
 )
@@ -54,9 +55,14 @@ def test_smoke_promotion_gate(tmp_path, monkeypatch, case):
             continue
         output = tmp_path / benchmark
         output.mkdir(exist_ok=True)
-        for mode in ("", "threshold09_t0", "threshold08_t0", "threshold07_t0"):
+        modes = ["", "threshold09_t0", "threshold08_t0", "threshold07_t0"]
+        if task == "code" and case != "missing_leftmost":
+            modes.append("leftmost_t0")
+        for mode in modes:
             suffix = f"_{mode}" if mode else ""
-            count = 0 if case == "bad_nfe" else 256 if not mode else 100
+            count = (
+                0 if case == "bad_nfe" else 256 if mode in ("", "leftmost_t0") else 100
+            )
             (output / f"decode_stats_step2{suffix}.json").write_text(
                 json.dumps(
                     {"forward_passes": [count] * 16, "metrics": {"num_samples": 16}}

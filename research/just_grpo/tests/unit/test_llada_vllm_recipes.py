@@ -69,5 +69,11 @@ def test_vllm_recipes_keep_greedy_validation_in_custom_adapter(
     assert diffusion.sampling.temperature == 1
     assert diffusion.sampling.selection_policy == "leftmost"
     assert diffusion.validation_sampling.temperature == 0
-    assert len(diffusion.validation_modes) == 4
+    expected = ["fixed1_t0", "threshold09_t0", "threshold08_t0", "threshold07_t0"]
+    if dataset == "acecode":
+        expected.append("leftmost_t0")
+        mode = diffusion.validation_modes["leftmost_t0"]
+        assert mode.selection_policy == "leftmost"
+        assert mode.block_size == mode.max_steps == 1
+    assert list(diffusion.validation_modes) == expected
     assert all(mode.temperature == 0 for mode in diffusion.validation_modes.values())

@@ -56,6 +56,7 @@ def test_benchmarks_have_independent_budgets_and_curves(
             }
             for digit in (9, 8, 7)
         },
+        "leftmost_t0": {"selection_policy": "leftmost"},
     }
     calls = []
 
@@ -78,10 +79,13 @@ def test_benchmarks_have_independent_budgets_and_curves(
         if fail_mbpp and task == "mbpp" and policy.mode == "threshold09_t0":
             raise RuntimeError("grading failed")
         policy.forward_counts = [
-            256 if policy.mode == "fixed1_t0" else (40 if task == "humaneval" else 80)
+            256
+            if policy.mode in ("fixed1_t0", "leftmost_t0")
+            else (40 if task == "humaneval" else 80)
         ] * len(rows)
         logger.log_batched_dict_as_jsonl({"rewards": []}, f"val_data_step{step}.jsonl")
-        return {"accuracy": 0.25 if task == "humaneval" else 0.75}, {
+        accuracy = 0.25 if task == "humaneval" else 0.75
+        return {"accuracy": 0.5 if policy.mode == "leftmost_t0" else accuracy}, {
             "validation_time": 1.0
         }
 
@@ -107,22 +111,18 @@ def test_benchmarks_have_independent_budgets_and_curves(
         assert metrics["mbpp/accuracy"] == 0.75
         assert metrics["humaneval/num_samples"] == 3
         assert metrics["mbpp/num_samples"] == 4
-        assert timings["validation_time"] == 8
-        assert len(calls) == 8
+        assert timings["validation_time"] == 2 * len(modes)
+        assert len(calls) == 2 * len(modes)
         assert {call.args[2] for call in logger.log_plot.call_args_list} == {
             "validation/humaneval/accuracy_vs_nfe",
             "validation/mbpp/accuracy_vs_nfe",
         }
-        assert (
-            len(
-                {
-                    call.args[1]
-                    for call in logger.log_batched_dict_as_jsonl.call_args_list
-                }
-            )
-            == 8
-        )
+        assert len(
+            {call.args[1] for call in logger.log_batched_dict_as_jsonl.call_args_list}
+        ) == 2 * len(modes)
         for task, count in (("humaneval", 3), ("mbpp", 4)):
+            assert metrics[f"{task}/mean_forward_passes/leftmost_t0"] == 256
+            assert metrics[f"{task}/accuracy/leftmost_t0"] == 0.5
             assert (tmp_path / task / "accuracy_vs_nfe_step7.png").is_file()
             stats = json.loads(
                 (tmp_path / task / "decode_stats_step7.json").read_text()

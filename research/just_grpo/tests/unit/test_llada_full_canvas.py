@@ -182,6 +182,8 @@ def test_leftmost_generation_advances_even_if_mask_is_sampled():
         temperature=0.0,
     )
     result = generated.token_ids
+    assert generated.reveal_steps.tolist() == [[-1, 0, 1, 2, 3]]
+    assert generated.num_forward_passes.tolist() == [4]
     assert result.tolist() == [[11, 99, 7, 7, 7]]
     assert len(seen) == 4
 

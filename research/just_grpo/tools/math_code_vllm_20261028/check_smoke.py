@@ -62,10 +62,13 @@ def main():
         )
     step = max(kl)
     benchmarks = ["humaneval", "mbpp"] if args.task == "code" else [""]
+    modes = ["", "threshold09_t0", "threshold08_t0", "threshold07_t0"]
+    if args.task == "code":
+        modes.append("leftmost_t0")
     samples = {}
     for benchmark in benchmarks:
         output = args.output / benchmark
-        for mode in ("", "threshold09_t0", "threshold08_t0", "threshold07_t0"):
+        for mode in modes:
             suffix = f"_{mode}" if mode else ""
             stats = json.loads(
                 (output / f"decode_stats_step{step}{suffix}.json").read_text()
@@ -75,8 +78,10 @@ def main():
                 raise RuntimeError(f"Incomplete validation for {benchmark}/{mode}")
             if any(n <= 0 or n > 256 for n in counts):
                 raise RuntimeError(f"Invalid NFE counts for {benchmark}/{mode}")
-            if not mode and counts != [256] * 16:
-                raise RuntimeError("Fixed-one validation must use 256 forward passes")
+            if mode in ("", "leftmost_t0") and counts != [256] * 16:
+                raise RuntimeError(
+                    "Single-token validation must use 256 forward passes"
+                )
         assert (output / f"accuracy_vs_nfe_step{step}.png").is_file()
         samples[benchmark or "math500"] = 16
     report = {

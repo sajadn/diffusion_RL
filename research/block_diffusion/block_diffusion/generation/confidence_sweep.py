@@ -95,10 +95,12 @@ def make_figure(
             markersize=6,
             label=label,
         )
+        single_fixed_mode = sum(p.threshold is None for p in ordered) == 1
         for index, p in enumerate(ordered):
             endpoint = index == len(ordered) - 1
+            annotation = "1 token/forward" if single_fixed_mode else p.variant
             ax.annotate(
-                "1 token/forward" if p.threshold is None else f"{p.threshold:.1f}",
+                annotation if p.threshold is None else f"{p.threshold:.1f}",
                 (p.mean_nfe, 100 * p.accuracy),
                 xytext=(
                     -5 if endpoint or index % 2 else 5,
@@ -123,7 +125,7 @@ def make_figure(
     figure.text(
         0.5,
         -0.025,
-        f"Labels: confidence threshold or 1 token/forward. {nfe_description}",
+        f"Labels show the confidence threshold or fixed decoding mode. {nfe_description}",
         ha="center",
         fontsize=8,
     )

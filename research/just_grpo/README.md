@@ -263,8 +263,8 @@ therefore covered. Explicit `task_name` values name the metrics and artifacts;
 without that optional field, ResponseDataset retains its path-derived name.
 Per-task LLaDA validation currently requires the live Megatron backend.
 
-Each benchmark gets `fixed1_t0`, `threshold09_t0`, `threshold08_t0`, and
-`threshold07_t0` results and its own training-step accuracy/NFE curve under
+Each benchmark gets `fixed1_t0`, `threshold09_t0`, `threshold08_t0`,
+`threshold07_t0`, and `leftmost_t0` results and its own training-step accuracy/NFE curve under
 `validation/humaneval/accuracy_vs_nfe` or `validation/mbpp/accuracy_vs_nfe`.
 Local decode statistics and PNGs are stored in `humaneval/` and `mbpp/` under
 the run output. Scalar metrics have benchmark prefixes, for example
@@ -279,7 +279,8 @@ remains additive. Every selection metric is stored in `training_info.json`,
 so the independent rankings survive resume. Older checkpoints without a newly
 added benchmark metric cannot rank for that benchmark; their primary metric
 continues to work. Single-dataset recipes retain their existing behavior.
-Selection blocks remain 32 tokens within the full bidirectional canvas.
+The confidence modes select within 32-token blocks. Greedy `leftmost_t0` reveals
+one token per forward pass from left to right across the full 256-token bidirectional canvas.
 The auxiliary variant uses weight 0.1 and 5%–100% masking of positive completions.
 
 For smoke runs, use `just_grpo-acecode-llada8b-2n8g-vllm-humaneval-smoke.yaml`

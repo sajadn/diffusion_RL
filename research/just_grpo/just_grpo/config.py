@@ -114,6 +114,7 @@ class JustGRPOConfig(DiffusionExperimentConfig):
                 if (
                     v.selection_policy
                     not in (
+                        "leftmost",
                         "low_confidence",
                         "confidence_threshold",
                         "fork",
@@ -122,11 +123,11 @@ class JustGRPOConfig(DiffusionExperimentConfig):
                     or v.block_size % v.max_steps
                 ):
                     raise ValueError(
-                        "LLaDA evaluation requires confidence or Fork unmasking with at most one pass per canvas token"
+                        "LLaDA evaluation requires leftmost, confidence or Fork unmasking with at most one pass per canvas token"
                     )
-                if v.max_steps != v.block_size and v.selection_policy in (
-                    "confidence_threshold",
-                    "fork",
+                if (
+                    v.max_steps != v.block_size
+                    and v.selection_policy != "low_confidence"
                 ):
                     raise ValueError(
                         "Fixed parallel LLaDA evaluation requires low_confidence"

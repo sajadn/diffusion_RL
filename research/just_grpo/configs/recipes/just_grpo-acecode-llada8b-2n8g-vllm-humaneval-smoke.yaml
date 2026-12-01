@@ -1,4 +1,4 @@
-# Match the GSM8K/MATH vLLM smoke size and retain all four greedy modes.
+# Match the GSM8K/MATH vLLM smoke size and retain all five coding validation modes.
 defaults: just_grpo-acecode-llada8b-16n8g-vllm-humaneval-long.yaml
 
 grpo:

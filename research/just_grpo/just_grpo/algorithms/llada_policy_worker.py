@@ -58,7 +58,8 @@ class LLaDAJustGRPOPolicyWorkerImpl(MegatronDiffusionPolicyWorkerImpl):
         )
 
     def _generation_block_length(self, sampling: DiffusionSamplingParams) -> int:
-        return sampling.block_size if self.validation_mode else 1
+        # A singleton selection block reveals the next position on the full canvas.
+        return 1 if sampling.selection_policy == "leftmost" else sampling.block_size
 
     def _configure_model(self, hf_config: Any, config: Any, block_size: int) -> None:
         # Register this optional architecture before native Bridge model construction.

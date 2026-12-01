@@ -1,5 +1,5 @@
 # AceCode-Hard training / all 164 HumanEval and 500 MBPP validation tasks.
-# vLLM rollouts; live Megatron validation retains the four-point accuracy/NFE sweep.
+# vLLM rollouts; live Megatron validation runs the five-point accuracy/NFE sweep.
 defaults: just_grpo-gsm8k-llada8b-canvas256-16n8g-vllm-long.yaml
 
 grpo:
@@ -12,6 +12,15 @@ grpo:
 
 just_grpo:
   validation_per_task: true
+  validation_modes:
+    leftmost_t0:
+      temperature: ${just_grpo.validation_sampling.temperature}
+      block_size: 1
+      max_steps: 1
+      selection_policy: leftmost
+      threshold: ${just_grpo.validation_sampling.threshold}
+      returns_reveal_steps: false
+      returns_entropy: false
 
 loss_fn:
   # Preserve the existing AceCode/HumanEval training objective.
