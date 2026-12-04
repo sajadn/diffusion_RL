@@ -2268,3 +2268,49 @@ def test_gym_completion_detects_token_budget_truncation(
     assert completions[0].truncated is expected
     # Filtering, rather than rewriting the verifier's reward to zero.
     assert completions[0].reward == 1.0
+
+
+@pytest.mark.parametrize(
+    "output, enabled, expected_reward",
+    [
+        ([], True, 0.0),
+        ([{"type": "reasoning", "summary": [{"text": "Thinking only"}]}], True, 0.0),
+        (
+            [
+                {
+                    "type": "message",
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": "   "}],
+                }
+            ],
+            True,
+            0.0,
+        ),
+        (
+            [
+                {
+                    "type": "message",
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": "42"}],
+                }
+            ],
+            True,
+            1.0,
+        ),
+        ([{"type": "function_call", "name": "python", "arguments": "{}"}], True, 1.0),
+        ([{"type": "reasoning", "summary": [{"text": "Thinking only"}]}], False, 1.0),
+    ],
+)
+def test_gym_empty_answer_guard_preserves_valid_tool_endings(
+    output, enabled, expected_reward
+):
+    impl = _nemo_gym_impl(
+        False, reward_penalty_config={"penalize_empty_final_answer": enabled}
+    )
+    result = _mask_gate_result()
+    result["full_result"]["response"] = {"status": "completed", "output": output}
+    completions, counts = impl._results_to_completions([result])
+    assert completions[0].reward == expected_reward
+    # This is a reward guard, not sample exclusion.
+    assert completions[0].truncated is False
+    assert counts["empty_final_answer"] == int(expected_reward == 0.0)

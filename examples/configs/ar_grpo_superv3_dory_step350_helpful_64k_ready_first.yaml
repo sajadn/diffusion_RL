@@ -7,6 +7,10 @@ grpo:
   # Exclude token-budget-truncated responses from loss and group statistics.
   overlong_filtering: true
 
+reward_penalties:
+  # Answer-less episodes receive zero reward; tool-call endings stay eligible.
+  penalize_empty_final_answer: true
+
 policy:
   model_name: /lustre/fsw/portfolios/nvr/projects/nvr_lpr_llm/users/yongganf/claude_workspace_misc/nld_dory/eval_hf/Nemotron-Labs-Diffusion-8B-dory-s11000-nldopd-ardiff-route-step350
   tokenizer:
