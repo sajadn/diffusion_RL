@@ -924,3 +924,27 @@ if __name__ == "__main__":
     print(f"\n{passed} passed, {failed} failed")
     if failed:
         sys.exit(1)
+
+
+@pytest.mark.parametrize("via_status", [False, True])
+def test_batched_gym_marks_generation_cap_below_context_limit(via_status):
+    results = [_gate_result(False), _gate_result(False)]
+    generation = _FakeGeneration()
+    generation.cfg = {"max_total_sequence_length": 100, "max_new_tokens": 3}
+    if via_status:
+        results[0]["full_result"]["response"].update(
+            status="incomplete", incomplete_details={"reason": "max_output_tokens"}
+        )
+    else:
+        results[0]["message_log"][-1]["token_ids"] = torch.tensor([1, 2, 3])
+    output = _postprocess_single_nemo_gym_group(
+        nemo_gym_rows=[{"agent_ref": {"name": "agent"}} for _ in results],
+        results=results,
+        timer=Timer(),
+        timer_prefix="timing/test",
+        policy_generation=generation,
+        input_batch=BatchedDataDict({"loss_multiplier": torch.ones(2)}),
+        tokenizer=_FakeTokenizer(),
+        log_full_result_tables=False,
+    )
+    assert output.final_batch["truncated"].tolist() == [True, False]

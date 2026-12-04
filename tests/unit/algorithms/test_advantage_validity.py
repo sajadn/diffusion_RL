@@ -14,6 +14,7 @@
 
 """S4: validity-aware group baselines (token-capture placeholder rows)."""
 
+import pytest
 import torch
 
 from nemo_rl.algorithms.advantage_estimator import (
@@ -197,3 +198,40 @@ def test_reinforce_pp_none_valid_mask_keeps_legacy_all_valid_behavior():
         prompt_ids, rewards, mask, valid_mask=torch.ones(4)
     )
     assert torch.equal(legacy, explicit)
+
+
+@pytest.mark.parametrize("num_valid", [0, 1, 2, 3])
+def test_grpo_truncation_mask_excludes_rewards_from_normalization(num_valid):
+    estimator = GRPOAdvantageEstimator(
+        AdvEstimatorConfig(
+            name="grpo",
+            normalize_rewards=True,
+            use_leave_one_out_baseline=True,
+            minus_baseline=True,
+        ),
+        loss_config=None,
+    )
+    prompt_ids = torch.zeros(5, 3, dtype=torch.long)
+    # Extreme masked rewards must not shift the mean or standard deviation.
+    rewards = torch.tensor([0.0, 1.0, 2.0, 1000.0, -1000.0])
+    valid = torch.arange(5) < num_valid
+    mask = valid[:, None].expand(5, 5).float()
+    advantages = estimator.compute_advantage(
+        prompt_ids, rewards, mask, valid_mask=valid.float()
+    )
+    assert torch.isfinite(advantages).all()
+    # The estimator returns unmasked values; the training loss applies this mask.
+    masked_advantages = advantages * mask
+    assert torch.equal(
+        masked_advantages[~valid], torch.zeros_like(masked_advantages[~valid])
+    )
+    if num_valid < 2:
+        assert torch.equal(masked_advantages, torch.zeros_like(masked_advantages))
+    else:
+        expected = estimator.compute_advantage(
+            prompt_ids[valid],
+            rewards[valid],
+            mask[valid],
+            valid_mask=torch.ones(num_valid),
+        )
+        assert torch.allclose(advantages[valid], expected)

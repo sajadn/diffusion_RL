@@ -3,6 +3,10 @@
 # ready-first, TP2 / CP8, microbatch 2, and 8 training + 16 generation nodes.
 defaults: ar_grpo_superv3_exp544_step100_helpful_64k_ready_first_tp2_cp8_300steps.yaml
 
+grpo:
+  # Exclude token-budget-truncated responses from loss and group statistics.
+  overlong_filtering: true
+
 policy:
   model_name: /lustre/fsw/portfolios/nvr/projects/nvr_lpr_llm/users/yongganf/claude_workspace_misc/nld_dory/eval_hf/Nemotron-Labs-Diffusion-8B-dory-s11000-nldopd-ardiff-route-step350
   tokenizer:

@@ -86,6 +86,7 @@ from nemo_rl.experience.rollouts import (
     attach_static_multimodal_payload,
     calculate_rewards,
     compute_reward_penalty_metrics,
+    gym_result_hit_generation_cap,
 )
 from nemo_rl.models.generation.interfaces import (
     GenerationConfig,
@@ -1417,9 +1418,10 @@ class AsyncNemoGymRolloutImpl:
                     )
                 )
                 continue
-            truncated = (
-                sum(len(m["token_ids"]) for m in result["message_log"])
-                == self._max_seq_len
+            truncated = gym_result_hit_generation_cap(
+                result,
+                max_new_tokens=(self._generation_config or {}).get("max_new_tokens"),
+                max_seq_len=self._max_seq_len,
             )
             completions.append(
                 Completion(

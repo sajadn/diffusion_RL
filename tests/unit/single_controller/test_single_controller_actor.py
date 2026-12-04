@@ -749,10 +749,12 @@ class _AdvantageDataPlane:
 class _MaskRecordingAdvantageEstimator:
     def __init__(self) -> None:
         self.mask: torch.Tensor | None = None
+        self.valid_mask: torch.Tensor | None = None
 
-    def compute_advantage(self, *, rewards, mask, **kwargs) -> torch.Tensor:
+    def compute_advantage(self, *, rewards, mask, valid_mask, **kwargs) -> torch.Tensor:
         del kwargs
         self.mask = mask.clone()
+        self.valid_mask = valid_mask.clone()
         return rewards.unsqueeze(-1).expand_as(mask).clone()
 
 
@@ -924,6 +926,7 @@ def test_advantage_stage_writes_each_sample_filter_without_seq_threshold(
     assert has_valid_training_tokens
     assert data_plane.written_fields is not None
     assert torch.equal(data_plane.written_fields["sample_mask"], expected)
+    assert torch.equal(estimator.valid_mask, expected)
     assert estimator.mask is not None
     assert torch.equal(
         estimator.mask,

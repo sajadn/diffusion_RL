@@ -1986,6 +1986,37 @@ def _get_reward_penalty_config_value(
     return getattr(reward_penalty_config, key, None)
 
 
+def gym_result_hit_generation_cap(
+    result: dict,
+    *,
+    max_new_tokens: Optional[int],
+    max_seq_len: Optional[int],
+) -> bool:
+    """Detect token-budget truncation, including per-turn generation limits.
+
+    An incomplete episode alone is not sufficient: tool-turn limits and
+    infrastructure failures must not be mistaken for exhausted token budgets.
+    """
+    response = (result.get("full_result") or {}).get("response") or {}
+    details = response.get("incomplete_details") or {}
+    if (
+        response.get("status") == "incomplete"
+        and details.get("reason") == "max_output_tokens"
+    ):
+        return True
+
+    message_log = result.get("message_log") or []
+    if max_new_tokens is not None and any(
+        message["role"] == "assistant" and len(message["token_ids"]) >= max_new_tokens
+        for message in message_log
+    ):
+        return True
+    return (
+        max_seq_len is not None
+        and sum(len(message["token_ids"]) for message in message_log) >= max_seq_len
+    )
+
+
 def compute_reward_penalty_metrics(
     penalty_counts: dict[str, int],
     num_results: int,
@@ -3038,8 +3069,11 @@ def _postprocess_single_nemo_gym_group(
                 ),
                 "total_tokens": sum(len(m["token_ids"]) for m in r["message_log"]),
                 "turn_count": sum(1 for m in r["message_log"] if m["role"] == "user"),
-                "hit_max_tokens": sum(len(m["token_ids"]) for m in r["message_log"])
-                == max_total_tokens_per_sample,
+                "hit_max_tokens": gym_result_hit_generation_cap(
+                    r,
+                    max_new_tokens=policy_generation.cfg.get("max_new_tokens"),
+                    max_seq_len=max_total_tokens_per_sample,
+                ),
                 # max_gen_tokens_per_turn: Diagnostic for long single generations
                 "max_gen_tokens_per_turn": max(
                     (

@@ -2226,3 +2226,45 @@ class TestGenerateForFinalizationFlow:
         assert (
             restored._impl.seen_recovery_granularity is RecoveryGranularity.PROMPT_GROUP
         )
+
+
+@pytest.mark.parametrize(
+    "status, reason, assistant_lengths, prompt_length, expected",
+    [
+        ("completed", None, [8], 3, False),
+        ("incomplete", "max_output_tokens", [8], 3, True),
+        ("incomplete", None, [8], 3, False),
+        ("incomplete", "content_filter", [8], 3, False),
+        ("completed", None, [10], 3, True),
+        ("completed", None, [11], 3, True),
+        ("completed", None, [10, 2], 3, True),
+        ("completed", None, [6, 6], 3, False),
+        ("completed", None, [8], 92, True),
+        ("completed", None, [8], 93, True),
+    ],
+)
+def test_gym_completion_detects_token_budget_truncation(
+    status, reason, assistant_lengths, prompt_length, expected
+):
+    impl = _nemo_gym_impl(False)
+    impl._generation_config["max_new_tokens"] = 10
+    result = {
+        "full_result": {
+            "reward": 1.0,
+            "response": {
+                "status": status,
+                "incomplete_details": {"reason": reason} if reason else None,
+            },
+        },
+        "message_log": [
+            {"role": "user", "token_ids": list(range(prompt_length))},
+            *[
+                {"role": "assistant", "token_ids": list(range(length))}
+                for length in assistant_lengths
+            ],
+        ],
+    }
+    completions, _ = impl._results_to_completions([result])
+    assert completions[0].truncated is expected
+    # Filtering, rather than rewriting the verifier's reward to zero.
+    assert completions[0].reward == 1.0
